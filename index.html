@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>차량 주행거리 &amp; 연비 기록장</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="gauge" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">차량 주행거리 &amp; 연비 기록장</h1>
+          <p class="text-sm text-slate-500">계기판 누적 거리와 일일 연비를 입력해 주행거리와 사용 연료를 관리하세요.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnLoadSample" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4 text-indigo-500"></i>
+          예시 데이터
+        </button>
+        <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+          기록 내보내기
+        </button>
+        <button id="btnExportJson" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="file-json" class="w-4 h-4 text-emerald-600"></i>
+          백업파일 다운로드
+        </button>
+        <button id="btnImportJson" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4 text-blue-600"></i>
+          백업파일 불러오기
+        </button>
+        <input id="jsonFileInput" type="file" accept=".json,application/json" class="hidden" />
+        <button id="btnClearAll" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- Input Form Card -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
+          새 주행 기록 등록
+        </h2>
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
+            <i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-500"></i>
+            <span id="liveClockDisplay">--:--</span>
+          </span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="autoTimestampToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>등록 시 현재 일시 자동 기록</span>
+          </label>
+        </div>
+      </div>
+
+      <form id="recordForm" class="space-y-4" novalidate>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Odometer Input -->
+          <div>
+            <label for="odometerInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+              계기판 누적 거리 <span class="text-rose-500">*</span>
+            </label>
+            <div class="relative">
+              <input
+                id="odometerInput"
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="예: 45230.5"
+                required
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-12 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">km</span>
+            </div>
+            <p id="prevOdometerHint" class="mt-1 text-xs text-slate-500">직전 누적 거리: 없음 (첫 기준 기록)</p>
+          </div>
+
+          <!-- Fuel Efficiency Input -->
+          <div>
+            <label for="efficiencyInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+              계기판 일일 연비
+            </label>
+            <div class="relative">
+              <input
+                id="efficiencyInput"
+                type="number"
+                step="0.1"
+                min="0.1"
+                placeholder="예: 14.5"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-14 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">km/L</span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">일일 주행거리 ÷ 연비로 사용 연료를 계산합니다.</p>
+          </div>
+
+          <!-- Timestamp Input -->
+          <div>
+            <label for="timestampInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+              기록 일시 (분 단위)
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="timestampInput"
+                type="datetime-local"
+                class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+            </div>
+            <p class="mt-1 text-xs text-slate-500">자동 기록 켜짐 시 등록 순간의 시각이 저장됩니다.</p>
+          </div>
+        </div>
+
+        <!-- Live Calculation Preview & Error Banner -->
+        <div id="formError" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-sm text-rose-700 flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span id="formErrorText"></span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700">
+              <i data-lucide="route" class="w-4 h-4"></i>
+              <span class="text-xs text-indigo-600">예상 일일 거리:</span>
+              <span id="previewDailyDistance" class="font-bold">-</span>
+            </div>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700">
+              <i data-lucide="fuel" class="w-4 h-4"></i>
+              <span class="text-xs text-emerald-600">예상 사용 연료:</span>
+              <span id="previewFuelUsed" class="font-bold">-</span>
+            </div>
+          </div>
+          <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 active:scale-[0.99] transition shadow-sm cursor-pointer">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            기록 저장하기
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Summary KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>현재 누적 거리</span>
+          <i data-lucide="milestone" class="w-4 h-4 text-indigo-500"></i>
+        </div>
+        <div id="kpiLatestOdo" class="text-xl sm:text-2xl font-bold text-slate-900">0.0 <span class="text-xs font-medium text-slate-400">km</span></div>
+        <div id="kpiRecordCount" class="text-xs text-slate-400 mt-1">총 0건의 기록</div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>누적 주행거리</span>
+          <i data-lucide="navigation" class="w-4 h-4 text-blue-500"></i>
+        </div>
+        <div id="kpiTotalDistance" class="text-xl sm:text-2xl font-bold text-slate-900">0.0 <span class="text-xs font-medium text-slate-400">km</span></div>
+        <div id="kpiAvgDaily" class="text-xs text-slate-400 mt-1">회당 평균 0.0 km</div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>예상 총 사용 연료</span>
+          <i data-lucide="fuel" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiTotalFuel" class="text-xl sm:text-2xl font-bold text-slate-900">0.00 <span class="text-xs font-medium text-slate-400">L</span></div>
+        <div class="text-xs text-slate-400 mt-1">일일 연비 기준 합산</div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>평균 연비</span>
+          <i data-lucide="leaf" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div id="kpiAvgEfficiency" class="text-xl sm:text-2xl font-bold text-slate-900">- <span class="text-xs font-medium text-slate-400">km/L</span></div>
+        <div class="text-xs text-slate-400 mt-1">연료 기록 구간 기준</div>
+      </div>
+    </section>
+
+    <!-- Chart Section -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">일일 주행 &amp; 연료 추이</h2>
+          <p class="text-xs text-slate-500">최근 기록 기준 일일 주행거리(km)와 예상 사용 연료(L)를 비교합니다.</p>
+        </div>
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start">
+          <button id="chartModeDistance" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer">주행거리 &amp; 연료</button>
+          <button id="chartModeEfficiency" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">연비 추이</button>
+        </div>
+      </div>
+      <div id="chartEmptyState" class="h-64 flex flex-col items-center justify-center text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
+        <i data-lucide="bar-chart-3" class="w-8 h-8 mb-2 text-slate-300"></i>
+        <p class="text-sm font-medium text-slate-500">2건 이상의 주행 기록이 등록되면 그래프가 표시됩니다.</p>
+        <p class="text-xs text-slate-400 mt-0.5">첫 기록은 기준 누적 거리로 저장됩니다.</p>
+      </div>
+      <div id="chartWrapper" class="relative h-64 hidden">
+        <canvas id="mileageChart"></canvas>
+      </div>
+    </section>
+
+    <!-- History Table Section -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-slate-900">주행 기록 내역</h2>
+        <span class="text-xs text-slate-500">최신 기록이 상단에 표시됩니다.</span>
+      </div>
+
+      <div id="tableEmptyState" class="p-10 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-700">아직 등록된 주행 기록이 없습니다.</p>
+        <p class="text-xs text-slate-500 mt-1 mb-4">상단에서 현재 계기판 누적 거리를 입력하거나 예시 데이터를 불러와 보세요.</p>
+        <button id="btnEmptyLoadSample" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          예시 데이터 불러오기
+        </button>
+      </div>
+
+      <div id="tableContainer" class="overflow-x-auto hidden">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50/80 border-b border-slate-200/80 text-xs font-semibold text-slate-500">
+              <th class="py-3 px-4 whitespace-nowrap">기록 일시</th>
+              <th class="py-3 px-4 whitespace-nowrap text-right">누적 거리</th>
+              <th class="py-3 px-4 whitespace-nowrap text-right">일일 주행</th>
+              <th class="py-3 px-4 whitespace-nowrap text-right">계기판 연비</th>
+              <th class="py-3 px-4 whitespace-nowrap text-right">예상 사용 연료</th>
+              <th class="py-3 px-4 whitespace-nowrap text-center">관리</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Confirmation Modal (for Reset) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">모든 기록을 삭제할까요?</h3>
+          <p class="text-xs text-slate-500 mt-0.5">저장된 주행거리 및 연비 기록이 모두 초기화됩니다.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelClear" type="button" class="px-4 py-2 text-sm font-medium rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">취소</button>
+        <button id="btnConfirmClear" type="button" class="px-4 py-2 text-sm font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer">전체 삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Choice Modal -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+          <i data-lucide="upload" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">JSON 데이터 불러오기</h3>
+          <p id="importModalDesc" class="text-xs text-slate-500 mt-0.5">기존 기록에 합치거나 새 데이터로 교체할 수 있습니다.</p>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row justify-end gap-2 pt-2">
+        <button id="btnCancelImport" type="button" class="px-3.5 py-2 text-sm font-medium rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">취소</button>
+        <button id="btnMergeImport" type="button" class="px-3.5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer">기존에 병합</button>
+        <button id="btnReplaceImport" type="button" class="px-3.5 py-2 text-sm font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition cursor-pointer">덮어쓰기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastMessage"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'vehicle_mileage_records_v1';
+    let records = [];
+    let chartInstance = null;
+    let chartMode = 'distance'; // 'distance' | 'efficiency'
+
+    // DOM Elements
+    const odometerInput = document.getElementById('odometerInput');
+    const efficiencyInput = document.getElementById('efficiencyInput');
+    const timestampInput = document.getElementById('timestampInput');
+    const autoTimestampToggle = document.getElementById('autoTimestampToggle');
+    const liveClockDisplay = document.getElementById('liveClockDisplay');
+    const prevOdometerHint = document.getElementById('prevOdometerHint');
+    const previewDailyDistance = document.getElementById('previewDailyDistance');
+    const previewFuelUsed = document.getElementById('previewFuelUsed');
+    const formError = document.getElementById('formError');
+    const formErrorText = document.getElementById('formErrorText');
+    const recordForm = document.getElementById('recordForm');
+
+    const kpiLatestOdo = document.getElementById('kpiLatestOdo');
+    const kpiRecordCount = document.getElementById('kpiRecordCount');
+    const kpiTotalDistance = document.getElementById('kpiTotalDistance');
+    const kpiAvgDaily = document.getElementById('kpiAvgDaily');
+    const kpiTotalFuel = document.getElementById('kpiTotalFuel');
+    const kpiAvgEfficiency = document.getElementById('kpiAvgEfficiency');
+
+    const chartEmptyState = document.getElementById('chartEmptyState');
+    const chartWrapper = document.getElementById('chartWrapper');
+    const chartModeDistance = document.getElementById('chartModeDistance');
+    const chartModeEfficiency = document.getElementById('chartModeEfficiency');
+
+    const tableEmptyState = document.getElementById('tableEmptyState');
+    const tableContainer = document.getElementById('tableContainer');
+    const recordsTableBody = document.getElementById('recordsTableBody');
+
+    const confirmModal = document.getElementById('confirmModal');
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+
+    // Helpers
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function getCurrentLocalISO() {
+      const now = new Date();
+      return (
+        now.getFullYear() +
+        '-' +
+        pad2(now.getMonth() + 1) +
+        '-' +
+        pad2(now.getDate()) +
+        'T' +
+        pad2(now.getHours()) +
+        ':' +
+        pad2(now.getMinutes())
+      );
+    }
+
+    function formatDisplayDateTime(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr.replace('T', ' ');
+      return (
+        d.getFullYear() +
+        '-' +
+        pad2(d.getMonth() + 1) +
+        '-' +
+        pad2(d.getDate()) +
+        ' ' +
+        pad2(d.getHours()) +
+        ':' +
+        pad2(d.getMinutes())
+      );
+    }
+
+    function formatShortLabel(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr.slice(5, 16);
+      return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function showToast(msg) {
+      toastMessage.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    function saveRecords() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } catch (e) {
+        // Ignore storage quota or sandbox errors
+      }
+    }
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            records = parsed;
+          }
+        }
+      } catch (e) {
+        records = [];
+      }
+    }
+
+    // Sort chronologically (oldest -> newest) and compute daily distance & fuel used
+    function getComputedRecords() {
+      const sorted = [...records].sort((a, b) => {
+        const tDiff = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+        if (tDiff !== 0) return tDiff;
+        return a.odometer - b.odometer;
+      });
+
+      return sorted.map((rec, idx) => {
+        const isFirst = idx === 0;
+        const prevOdo = isFirst ? rec.odometer : sorted[idx - 1].odometer;
+        const dailyDistance = isFirst ? 0 : Math.max(0, Number((rec.odometer - prevOdo).toFixed(1)));
+        const hasEff = typeof rec.efficiency === 'number' && rec.efficiency > 0;
+        const fuelUsed = !isFirst && hasEff && dailyDistance > 0
+          ? Number((dailyDistance / rec.efficiency).toFixed(2))
+          : null;
+
+        return {
+          ...rec,
+          isFirst,
+          dailyDistance,
+          fuelUsed
+        };
+      });
+    }
+
+    function updateClock() {
+      const nowIso = getCurrentLocalISO();
+      liveClockDisplay.textContent = nowIso.replace('T', ' ');
+      if (autoTimestampToggle.checked) {
+        timestampInput.value = nowIso;
+        timestampInput.readOnly = true;
+        timestampInput.classList.add('bg-slate-50', 'text-slate-600');
+      } else {
+        timestampInput.readOnly = false;
+        timestampInput.classList.remove('bg-slate-50', 'text-slate-600');
+      }
+    }
+
+    function updateLivePreview() {
+      const computed = getComputedRecords();
+      const latest = computed.length > 0 ? computed[computed.length - 1] : null;
+
+      if (latest) {
+        prevOdometerHint.textContent = `직전 누적 거리: ${latest.odometer.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km (${formatDisplayDateTime(latest.timestamp)})`;
+      } else {
+        prevOdometerHint.textContent = '직전 누적 거리: 없음 (첫 기준 기록으로 저장됩니다)';
+      }
+
+      const odoVal = parseFloat(odometerInput.value);
+      const effVal = parseFloat(efficiencyInput.value);
+
+      if (Number.isNaN(odoVal) || odoVal < 0) {
+        previewDailyDistance.textContent = '-';
+        previewFuelUsed.textContent = '-';
+        return;
+      }
+
+      if (!latest) {
+        previewDailyDistance.textContent = '0.0 km (기준점)';
+        previewFuelUsed.textContent = '-';
+        return;
+      }
+
+      const diff = odoVal - latest.odometer;
+      if (diff < 0) {
+        previewDailyDistance.textContent = '직전보다 작음';
+        previewFuelUsed.textContent = '-';
+        return;
+      }
+
+      previewDailyDistance.textContent = `+${diff.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+
+      if (!Number.isNaN(effVal) && effVal > 0 && diff > 0) {
+        const estFuel = diff / effVal;
+        previewFuelUsed.textContent = `${estFuel.toFixed(2)} L`;
+      } else {
+        previewFuelUsed.textContent = '-';
+      }
+    }
+
+    function renderKPIs(computed) {
+      if (computed.length === 0) {
+        kpiLatestOdo.innerHTML = '0.0 <span class="text-xs font-medium text-slate-400">km</span>';
+        kpiRecordCount.textContent = '총 0건의 기록';
+        kpiTotalDistance.innerHTML = '0.0 <span class="text-xs font-medium text-slate-400">km</span>';
+        kpiAvgDaily.textContent = '회당 평균 0.0 km';
+        kpiTotalFuel.innerHTML = '0.00 <span class="text-xs font-medium text-slate-400">L</span>';
+        kpiAvgEfficiency.innerHTML = '- <span class="text-xs font-medium text-slate-400">km/L</span>';
+        return;
+      }
+
+      const first = computed[0];
+      const latest = computed[computed.length - 1];
+      const totalDistance = Math.max(0, latest.odometer - first.odometer);
+      const tripCount = Math.max(0, computed.length - 1);
+      const avgDaily = tripCount > 0 ? totalDistance / tripCount : 0;
+
+      let totalFuel = 0;
+      let effDistanceSum = 0;
+      computed.forEach((r) => {
+        if (r.fuelUsed !== null && r.fuelUsed > 0) {
+          totalFuel += r.fuelUsed;
+          effDistanceSum += r.dailyDistance;
+        }
+      });
+
+      const avgEff = totalFuel > 0 ? effDistanceSum / totalFuel : null;
+
+      kpiLatestOdo.innerHTML = `${latest.odometer.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span class="text-xs font-medium text-slate-400">km</span>`;
+      kpiRecordCount.textContent = `총 ${computed.length}건의 기록`;
+      kpiTotalDistance.innerHTML = `${totalDistance.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span class="text-xs font-medium text-slate-400">km</span>`;
+      kpiAvgDaily.textContent = `회당 평균 ${avgDaily.toFixed(1)} km`;
+      kpiTotalFuel.innerHTML = `${totalFuel.toFixed(2)} <span class="text-xs font-medium text-slate-400">L</span>`;
+      kpiAvgEfficiency.innerHTML = avgEff !== null
+        ? `${avgEff.toFixed(1)} <span class="text-xs font-medium text-slate-400">km/L</span>`
+        : `- <span class="text-xs font-medium text-slate-400">km/L</span>`;
+    }
+
+    function renderChart(computed) {
+      const tripRecords = computed.filter((r) => !r.isFirst);
+      if (tripRecords.length === 0) {
+        chartEmptyState.classList.remove('hidden');
+        chartWrapper.classList.add('hidden');
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+        return;
+      }
+
+      chartEmptyState.classList.add('hidden');
+      chartWrapper.classList.remove('hidden');
+
+      const recent = tripRecords.slice(-14);
+      const labels = recent.map((r) => formatShortLabel(r.timestamp));
+
+      const ctx = document.getElementById('mileageChart').getContext('2d');
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      if (chartMode === 'distance') {
+        chartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '일일 주행거리 (km)',
+                data: recent.map((r) => r.dailyDistance),
+                backgroundColor: 'rgba(79, 70, 229, 0.85)',
+                borderRadius: 6,
+                yAxisID: 'y'
+              },
+              {
+                label: '예상 사용 연료 (L)',
+                data: recent.map((r) => (r.fuelUsed !== null ? r.fuelUsed : 0)),
+                type: 'line',
+                borderColor: 'rgba(16, 185, 129, 1)',
+                backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                borderWidth: 2.5,
+                tension: 0.3,
+                pointRadius: 4,
+                yAxisID: 'y1'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 12, font: { size: 12 } } }
+            },
+            scales: {
+              y: {
+                type: 'linear',
+                position: 'left',
+                beginAtZero: true,
+                title: { display: true, text: '주행거리 (km)', font: { size: 11 } },
+                grid: { color: 'rgba(226, 232, 240, 0.6)' }
+              },
+              y1: {
+                type: 'linear',
+                position: 'right',
+                beginAtZero: true,
+                title: { display: true, text: '사용 연료 (L)', font: { size: 11 } },
+                grid: { drawOnChartArea: false }
+              },
+              x: {
+                grid: { display: false }
+              }
+            }
+          }
+        });
+      } else {
+        chartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '계기판 연비 (km/L)',
+                data: recent.map((r) => (r.efficiency ? r.efficiency : null)),
+                borderColor: 'rgba(245, 158, 11, 1)',
+                backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                fill: true,
+                borderWidth: 2.5,
+                tension: 0.3,
+                pointRadius: 4,
+                spanGaps: true
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 12, font: { size: 12 } } }
+            },
+            scales: {
+              y: {
+                beginAtZero: false,
+                title: { display: true, text: '연비 (km/L)', font: { size: 11 } },
+                grid: { color: 'rgba(226, 232, 240, 0.6)' }
+              },
+              x: {
+                grid: { display: false }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    function renderTable(computed) {
+      if (computed.length === 0) {
+        tableEmptyState.classList.remove('hidden');
+        tableContainer.classList.add('hidden');
+        recordsTableBody.innerHTML = '';
+        return;
+      }
+
+      tableEmptyState.classList.add('hidden');
+      tableContainer.classList.remove('hidden');
+
+      // Show newest first
+      const reversed = [...computed].reverse();
+      recordsTableBody.innerHTML = reversed
+        .map((rec) => {
+          const dailyBadge = rec.isFirst
+            ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">기준 기록</span>'
+            : `<span class="font-semibold text-indigo-600">+${rec.dailyDistance.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</span>`;
+
+          const effText =
+            typeof rec.efficiency === 'number' && rec.efficiency > 0
+              ? `${rec.efficiency.toFixed(1)} km/L`
+              : '<span class="text-slate-400">-</span>';
+
+          const fuelText =
+            rec.fuelUsed !== null
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700">${rec.fuelUsed.toFixed(2)} L</span>`
+              : '<span class="text-slate-400">-</span>';
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">${formatDisplayDateTime(rec.timestamp)}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right font-semibold text-slate-900">${rec.odometer.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right">${dailyBadge}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right text-slate-700">${effText}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right">${fuelText}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-center">
+                <button type="button" data-delete-id="${rec.id}" class="delete-record-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" title="기록 삭제">
+                  <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderAll() {
+      const computed = getComputedRecords();
+      renderKPIs(computed);
+      renderChart(computed);
+      renderTable(computed);
+      updateLivePreview();
+    }
+
+    // Event Listeners
+    autoTimestampToggle.addEventListener('change', updateClock);
+
+    odometerInput.addEventListener('input', () => {
+      formError.classList.add('hidden');
+      updateLivePreview();
+    });
+
+    efficiencyInput.addEventListener('input', () => {
+      formError.classList.add('hidden');
+      updateLivePreview();
+    });
+
+    recordForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      formError.classList.add('hidden');
+
+      const odoVal = parseFloat(odometerInput.value);
+      const effRaw = efficiencyInput.value.trim();
+      const effVal = effRaw === '' ? null : parseFloat(effRaw);
+
+      if (Number.isNaN(odoVal) || odoVal < 0) {
+        formErrorText.textContent = '올바른 계기판 누적 거리(0 이상의 숫자)를 입력해 주세요.';
+        formError.classList.remove('hidden');
+        odometerInput.focus();
+        return;
+      }
+
+      if (effVal !== null && (Number.isNaN(effVal) || effVal <= 0)) {
+        formErrorText.textContent = '차량 연비는 0보다 큰 숫자로 입력해 주세요.';
+        formError.classList.remove('hidden');
+        efficiencyInput.focus();
+        return;
+      }
+
+      const timestamp = autoTimestampToggle.checked ? getCurrentLocalISO() : (timestampInput.value || getCurrentLocalISO());
+
+      // Check against existing chronological neighbors
+      const sorted = [...records].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      const newTime = new Date(timestamp).getTime();
+      const prevRec = [...sorted].reverse().find((r) => new Date(r.timestamp).getTime() <= newTime);
+      const nextRec = sorted.find((r) => new Date(r.timestamp).getTime() > newTime);
+
+      if (prevRec && odoVal < prevRec.odometer) {
+        formErrorText.textContent = `누적 거리는 직전 기록(${prevRec.odometer.toLocaleString('ko-KR')} km)보다 작을 수 없습니다.`;
+        formError.classList.remove('hidden');
+        odometerInput.focus();
+        return;
+      }
+
+      if (nextRec && odoVal > nextRec.odometer) {
+        formErrorText.textContent = `입력한 일시 이후의 기록(${nextRec.odometer.toLocaleString('ko-KR')} km)보다 누적 거리가 클 수 없습니다.`;
+        formError.classList.remove('hidden');
+        odometerInput.focus();
+        return;
+      }
+
+      const newRecord = {
+        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        timestamp,
+        odometer: Number(odoVal.toFixed(1)),
+        efficiency: effVal !== null ? Number(effVal.toFixed(1)) : null
+      };
+
+      records.push(newRecord);
+      saveRecords();
+
+      odometerInput.value = '';
+      efficiencyInput.value = '';
+      updateClock();
+      renderAll();
+      showToast('주행 기록이 저장되었습니다.');
+    });
+
+    recordsTableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('.delete-record-btn');
+      if (!btn) return;
+      const id = btn.getAttribute('data-delete-id');
+      records = records.filter((r) => r.id !== id);
+      saveRecords();
+      renderAll();
+      showToast('기록이 삭제되었습니다.');
+    });
+
+    chartModeDistance.addEventListener('click', () => {
+      chartMode = 'distance';
+      chartModeDistance.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+      chartModeDistance.classList.remove('text-slate-600');
+      chartModeEfficiency.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+      chartModeEfficiency.classList.add('text-slate-600');
+      renderChart(getComputedRecords());
+    });
+
+    chartModeEfficiency.addEventListener('click', () => {
+      chartMode = 'efficiency';
+      chartModeEfficiency.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+      chartModeEfficiency.classList.remove('text-slate-600');
+      chartModeDistance.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+      chartModeDistance.classList.add('text-slate-600');
+      renderChart(getComputedRecords());
+    });
+
+    function loadSampleData() {
+      const now = new Date();
+      const daysAgo = (d, hour, min) => {
+        const dt = new Date(now.getTime() - d * 86400000);
+        dt.setHours(hour, min, 0, 0);
+        return (
+          dt.getFullYear() +
+          '-' +
+          pad2(dt.getMonth() + 1) +
+          '-' +
+          pad2(dt.getDate()) +
+          'T' +
+          pad2(dt.getHours()) +
+          ':' +
+          pad2(dt.getMinutes())
+        );
+      };
+
+      records = [
+        { id: 'sample_1', timestamp: daysAgo(5, 8, 30), odometer: 45100.0, efficiency: null },
+        { id: 'sample_2', timestamp: daysAgo(4, 19, 15), odometer: 45142.5, efficiency: 13.8 },
+        { id: 'sample_3', timestamp: daysAgo(3, 18, 45), odometer: 45189.0, efficiency: 14.5 },
+        { id: 'sample_4', timestamp: daysAgo(2, 20, 10), odometer: 45264.2, efficiency: 16.2 },
+        { id: 'sample_5', timestamp: daysAgo(1, 19, 50), odometer: 45305.8, efficiency: 13.4 }
+      ];
+      saveRecords();
+      renderAll();
+      showToast('예시 주행 데이터를 불러왔습니다.');
+    }
+
+    document.getElementById('btnLoadSample').addEventListener('click', loadSampleData);
+    document.getElementById('btnEmptyLoadSample').addEventListener('click', loadSampleData);
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const computed = getComputedRecords();
+      if (computed.length === 0) {
+        showToast('내보낼 기록이 없습니다.');
+        return;
+      }
+      const header = ['기록일시', '누적거리(km)', '일일주행거리(km)', '계기판연비(km/L)', '예상사용연료(L)'];
+      const rows = computed.map((r) => [
+        formatDisplayDateTime(r.timestamp),
+        r.odometer.toFixed(1),
+        r.isFirst ? '0.0' : r.dailyDistance.toFixed(1),
+        r.efficiency !== null ? r.efficiency.toFixed(1) : '',
+        r.fuelUsed !== null ? r.fuelUsed.toFixed(2) : ''
+      ]);
+      const csvContent = '\uFEFF' + [header, ...rows].map((row) => row.join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `차량주행기록_${getCurrentLocalISO().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV 파일이 다운로드되었습니다.');
+    });
+
+    // JSON Export & Import
+    let pendingImportRecords = [];
+    const jsonFileInput = document.getElementById('jsonFileInput');
+    const importModal = document.getElementById('importModal');
+    const importModalDesc = document.getElementById('importModalDesc');
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      if (records.length === 0) {
+        showToast('내보낼 기록이 없습니다.');
+        return;
+      }
+      const payload = {
+        version: 1,
+        exportedAt: getCurrentLocalISO(),
+        records: getComputedRecords().map((r) => ({
+          id: r.id,
+          timestamp: r.timestamp,
+          odometer: r.odometer,
+          efficiency: r.efficiency
+        }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `차량주행기록_백업_${getCurrentLocalISO().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSON 백업 파일이 다운로드되었습니다.');
+    });
+
+    document.getElementById('btnImportJson').addEventListener('click', () => {
+      jsonFileInput.value = '';
+      jsonFileInput.click();
+    });
+
+    jsonFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const rawList = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+          if (!rawList || rawList.length === 0) {
+            showToast('불러올 수 있는 주행 기록이 없습니다.');
+            return;
+          }
+          const normalized = [];
+          for (const item of rawList) {
+            if (!item || typeof item.timestamp !== 'string' || Number.isNaN(new Date(item.timestamp).getTime())) {
+              continue;
+            }
+            const odo = Number(item.odometer);
+            if (Number.isNaN(odo) || odo < 0) continue;
+            let eff = null;
+            if (item.efficiency !== null && item.efficiency !== undefined && item.efficiency !== '') {
+              const effNum = Number(item.efficiency);
+              if (!Number.isNaN(effNum) && effNum > 0) {
+                eff = Number(effNum.toFixed(1));
+              }
+            }
+            normalized.push({
+              id: typeof item.id === 'string' && item.id ? item.id : ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+              timestamp: item.timestamp,
+              odometer: Number(odo.toFixed(1)),
+              efficiency: eff
+            });
+          }
+          if (normalized.length === 0) {
+            showToast('올바른 주행 기록 JSON 형식이 아닙니다.');
+            return;
+          }
+          if (records.length === 0) {
+            records = normalized;
+            saveRecords();
+            renderAll();
+            showToast(`${normalized.length}건의 주행 기록을 불러왔습니다.`);
+          } else {
+            pendingImportRecords = normalized;
+            importModalDesc.textContent = `파일에서 ${normalized.length}건의 기록을 찾았습니다. 기존 기록(${records.length}건)과 합치거나 교체할 수 있습니다.`;
+            importModal.classList.remove('hidden');
+            importModal.classList.add('flex');
+          }
+        } catch (err) {
+          showToast('JSON 파일을 읽는 중 오류가 발생했습니다.');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('btnCancelImport').addEventListener('click', () => {
+      pendingImportRecords = [];
+      importModal.classList.add('hidden');
+      importModal.classList.remove('flex');
+    });
+
+    document.getElementById('btnMergeImport').addEventListener('click', () => {
+      const existingKeys = new Set(records.map((r) => `${r.timestamp}|${r.odometer}`));
+      let addedCount = 0;
+      pendingImportRecords.forEach((item) => {
+        const key = `${item.timestamp}|${item.odometer}`;
+        if (!existingKeys.has(key)) {
+          records.push(item);
+          existingKeys.add(key);
+          addedCount++;
+        }
+      });
+      pendingImportRecords = [];
+      saveRecords();
+      renderAll();
+      importModal.classList.add('hidden');
+      importModal.classList.remove('flex');
+      showToast(`${addedCount}건의 새 기록을 병합했습니다.`);
+    });
+
+    document.getElementById('btnReplaceImport').addEventListener('click', () => {
+      const count = pendingImportRecords.length;
+      records = pendingImportRecords;
+      pendingImportRecords = [];
+      saveRecords();
+      renderAll();
+      importModal.classList.add('hidden');
+      importModal.classList.remove('flex');
+      showToast(`${count}건의 기록으로 교체했습니다.`);
+    });
+
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    });
+
+    document.getElementById('btnCancelClear').addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+    });
+
+    document.getElementById('btnConfirmClear').addEventListener('click', () => {
+      records = [];
+      saveRecords();
+      renderAll();
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+      showToast('모든 기록이 초기화되었습니다.');
+    });
+
+    // Init
+    loadRecords();
+    updateClock();
+    setInterval(updateClock, 15000);
+    renderAll();
+    if (window.lucide) {
+      window.lucide.createIcons();
+    }
+  </script>
+</body>
+</html>
